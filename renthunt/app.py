@@ -15,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import actions, ai, chat, config, db, hunt
+from . import actions, ai, chat, config, db, discovery, hunt
 from .sources import mail, rentcast, render
 
 
@@ -316,6 +316,54 @@ def delete_watch(watch_id: int):
         conn.execute("DELETE FROM watch_urls WHERE id=?", (watch_id,))
         conn.execute("UPDATE listings SET active=0 WHERE source='watch' AND source_id LIKE ?", (f"w{watch_id}-%",))
     return actions.list_watches()
+
+
+@app.get("/api/source-quality")
+def source_quality():
+    return actions.source_quality()
+
+
+@app.get("/api/candidates")
+def list_candidates():
+    return discovery.candidates()
+
+
+def _candidate_call(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/candidates")
+def add_candidate(body: dict = Body(...)):
+    return _candidate_call(discovery.add, body.get("url", ""), body.get("label", ""), "you",
+                           body.get("note", ""), bool(body.get("render")))
+
+
+@app.post("/api/candidates/discover")
+def discover_candidates(body: dict = Body(...)):
+    return _candidate_call(discovery.find_on_site, body.get("url", ""))
+
+
+@app.post("/api/candidates/{candidate_id}/test")
+def test_candidate(candidate_id: int, body: dict = Body(default={})):
+    found = _candidate_call(discovery.test, candidate_id, None, None, body.get("render"))
+    found["items"] = [{k: i[k] for k in ("title", "town", "address", "url")} | {"rent": i["units"][0]["price_low"]}
+                      for i in found["items"][:20]]
+    return found
+
+
+@app.post("/api/candidates/{candidate_id}/approve")
+def approve_candidate(candidate_id: int):
+    _candidate_call(discovery.approve, candidate_id)
+    return {"candidates": discovery.candidates(), "watches": actions.list_watches()}
+
+
+@app.post("/api/candidates/{candidate_id}/dismiss")
+def dismiss_candidate(candidate_id: int):
+    _candidate_call(discovery.dismiss, candidate_id)
+    return discovery.candidates()
 
 
 @app.post("/api/notify/test")

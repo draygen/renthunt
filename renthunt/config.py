@@ -32,8 +32,8 @@ USER_AGENT = (
 )
 
 
-def _town(name: str, zip_code: str, lat: float, lng: float, enabled: bool) -> dict:
-    return {"name": name, "state": "MA", "zip": zip_code, "lat": lat, "lng": lng, "enabled": enabled}
+def _town(name: str, zip_code: str, lat: float, lng: float, enabled: bool, state: str = "MA") -> dict:
+    return {"name": name, "state": state, "zip": zip_code, "lat": lat, "lng": lng, "enabled": enabled}
 
 
 DEFAULT_SETTINGS: dict = {
@@ -52,6 +52,10 @@ DEFAULT_SETTINGS: dict = {
         _town("Tyngsborough", "01879", 42.6767, -71.4245, False),
         _town("Westford", "01886", 42.5793, -71.4378, False),
         _town("Wilmington", "01887", 42.5465, -71.1737, False),
+        # Southern New Hampshire, just over the line from Lowell and Dracut.
+        _town("Pelham", "03076", 42.7345, -71.3245, False, "NH"),
+        _town("Hudson", "03051", 42.7648, -71.4398, False, "NH"),
+        _town("Nashua", "03060", 42.7654, -71.4676, False, "NH"),
     ],
     "criteria": {
         "min_price": 500,

@@ -29,8 +29,8 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .. import ai, db
-from . import render, structured
-from .base import Fetcher, Log, SourceResult, assign_town
+from . import render, robots, structured
+from .base import Fetcher, Log, SourceResult, assign_town, stated_state
 
 MAX_CHUNKS = 6
 GOOD_STATES = ("ok", "empty")
@@ -56,6 +56,7 @@ class PageRead:
     page_hash: str | None = None      # set only when this read may be remembered
     method: str | None = None         # how the listings were read
     unchanged: bool = False
+    elsewhere: int = 0                # listings the page names outside your towns
 
 
 def page_to_text(html: str, base_url: str) -> str:
@@ -116,7 +117,7 @@ def to_item(prefix: str, raw: dict, settings: dict, page_url: str) -> dict | Non
         return None
     address = raw.get("address") or ""
     stated = (raw.get("town") or "").strip()
-    town = assign_town(settings["towns"], stated or address)
+    town = assign_town(settings["towns"], stated or address, state=stated_state(address) or stated_state(stated))
     if stated and not town:
         return None  # a named town that is not on your list
     state = re.search(r"\b([A-Z]{2})\s+\d{5}\b", address)
@@ -173,6 +174,9 @@ def read_page(watch: dict, settings: dict, fetcher: Fetcher, browser: render.Bro
     """Read one watched page. Touches no stored data, so it is safe for a dry run."""
     prefix = f"w{watch['id']}"
     rendered = bool(watch.get("render"))
+    refused = robots.check(watch["url"], fetcher)
+    if refused:
+        return PageRead("blocked", refused)
     try:
         status_code, final_url, html = _load(watch, fetcher, browser)
     except render.RenderUnavailable as exc:
@@ -211,7 +215,7 @@ def read_page(watch: dict, settings: dict, fetcher: Fetcher, browser: render.Bro
         if partial:
             status += "; the page is too long to read in full"
         state = "partial" if partial else "ok" if items else "empty"
-        return PageRead(state, status, list(items.values()), page_hash, method)
+        return PageRead(state, status, list(items.values()), page_hash, method, elsewhere=elsewhere)
 
     found = structured.extract(html, final_url)
     if found is not None:

@@ -259,3 +259,7 @@ button.toggle[aria-pressed="true"] { background: var(--accent-soft); border-colo
 .step input { margin-top: 3px; flex: none; }
 .step > span { display: flex; flex-direction: column; gap: 2px; }
 .step.done strong { text-decoration: line-through; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+table.quality td, table.quality th { padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
+table.quality tr.muted td { opacity: .6; }
+.badge.pets-unknown { border: 1px dashed currentColor; }

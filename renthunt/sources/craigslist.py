@@ -10,7 +10,13 @@ from bs4 import BeautifulSoup
 from .base import Fetcher, Log, SourceResult, assign_town, enabled_towns, parse_price
 
 SEARCH_URL = "https://boston.craigslist.org/search/apa"
+# Craigslist splits by region: a town is searched on the site that covers its state.
+STATE_SITES = {"MA": SEARCH_URL, "NH": "https://nh.craigslist.org/search/apa"}
 GONE_MARKERS = ("this posting has been deleted", "this posting has been flagged", "this posting has expired")
+
+
+STUDIO = re.compile(r"\bstudio\b", re.I)
+BED_COUNT = re.compile(r"\b(\d|one|two|three)\s*-?\s*(?:br|bd|bed|bedroom)s?\b", re.I)
 
 
 def parse_search(html: str) -> list[dict]:
@@ -38,6 +44,8 @@ def parse_search(html: str) -> list[dict]:
         info = meta[title].pop(0) if meta.get(title) else {}
         address = info.get("address") or {}
         beds = info.get("numberOfBedrooms")
+        if beds is not None and float(beds) == 1 and STUDIO.search(title) and not BED_COUNT.search(title):
+            beds = 0  # Craigslist's bedroom field says 1 for a post its owner titled a studio
         price_el = li.select_one(".price")
         results.append({
             "source": "craigslist",
@@ -82,7 +90,7 @@ def fetch(settings: dict, fetcher: Fetcher, log: Log) -> SourceResult:
             result.skipped[scope] = "no ZIP code"
             continue
         try:
-            resp = fetcher.get(SEARCH_URL, {**params, "postal": town["zip"]})
+            resp = fetcher.get(STATE_SITES.get(town.get("state", "MA"), SEARCH_URL), {**params, "postal": town["zip"]})
             resp.raise_for_status()
             found = parse_search(resp.text)
         except Exception as exc:  # one town failing should not sink the others
@@ -91,7 +99,8 @@ def fetch(settings: dict, fetcher: Fetcher, log: Log) -> SourceResult:
             continue
         kept = 0
         for item in found:
-            match = assign_town(settings["towns"], item.pop("locality"), item["lat"], item["lng"])
+            match = assign_town(settings["towns"], item.pop("locality"), item["lat"], item["lng"],
+                                state=item.get("state") or None)
             if not match or match["name"] not in wanted:
                 continue
             item["town"], item["state"] = match["name"], match.get("state", "MA")

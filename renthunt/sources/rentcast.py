@@ -82,7 +82,7 @@ def _range(low, high) -> str | None:
 def to_item(record: dict, settings: dict, scope: str) -> dict | None:
     if not record.get("id") or not record.get("price"):
         return None
-    town = assign_town(settings["towns"], record.get("city"))
+    town = assign_town(settings["towns"], record.get("city"), state=record.get("state") or None)
     if not town or (record.get("state") and town.get("state") and record["state"] != town["state"]):
         return None
     street = " ".join(p for p in (record.get("addressLine1"), record.get("addressLine2")) if p)

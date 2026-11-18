@@ -57,6 +57,24 @@ service. Stop it with `systemctl --user disable --now renthunt-cloudflared`.
   it was last read successfully. A page that could not be read keeps its listings, marked
   "Availability unverified". Pages that need JavaScript can be loaded in a headless browser;
   see "Optional browser rendering".
+- **robots.txt.** Before a watched or candidate page is read, the site's robots.txt is
+  checked (cached for a day) and any Crawl-delay it asks for is honoured. A page the site asks
+  automated readers to leave alone is reported as blocked, never as empty. Matching follows
+  RFC 9309 (`*` and `$` wildcards, longest rule wins); Python's own parser is not used because
+  it reads AppFolio's robots.txt as allowing everything.
+- **Southern New Hampshire.** Pelham, Hudson and Nashua (NH) are in the town list. Towns are
+  state-aware: an address that names a state ("Hudson, MA 01749") only matches a town in that
+  state, and NH towns are searched on nh.craigslist.org. Two towns with the same name in
+  different states are refused rather than mixed up.
+- **Pages to consider watching** (Settings). Propose a page, or let RentHunt read one page of
+  a property manager's site and propose the links on it that look like a vacancy list
+  (AppFolio lists, "available rentals" and the like; single-unit pages are skipped). Test runs
+  the same reader a hunt uses and keeps the verdict; nothing is read on a schedule until you
+  press Watch. Built-in sources, sites that are better followed by email alert, and pages
+  already watched (any address of the same AppFolio company counts) are refused.
+- **What each source brings** (Settings). Per source and per watched page: active listings,
+  how many are unique (no other source lists the same home), matches and unique matches,
+  unverified listings, the last problem, and the last good read.
 - **Duplicates.** The same home on two sources is shown once when the street address, unit
   and town agree (or, with no unit given, bedrooms and rent as well). Different units in a
   building are never merged. Each copy keeps its own record and link ("Also listed" in the

@@ -35,7 +35,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .. import ai, db
-from .base import Fetcher, Log, SourceResult, assign_town
+from .base import Fetcher, Log, SourceResult, assign_town, stated_state
 
 USER_ENV, PASSWORD_ENV = "RENTHUNT_MAIL_USER", "RENTHUNT_MAIL_PASSWORD"
 SEEN_STATE = "mail_seen"   # {message key: date first read}; pruned once older than the search window
@@ -193,7 +193,8 @@ def _item(raw: dict, links: list[str], sender_domain: str, settings: dict) -> di
     title = (raw.get("title") or "").strip()
     address = (raw.get("address") or "").strip()
     stated = (raw.get("town") or "").strip()
-    town = assign_town(settings["towns"], stated or address or title)
+    town = assign_town(settings["towns"], stated or address or title,
+                       state=stated_state(address) or stated_state(stated))
     if not title or not town:
         return None  # an alert for somewhere that is not on your town list
     state = re.search(r"\b([A-Z]{2})\s+\d{5}\b", address)

@@ -1,6 +1,7 @@
 """Operations shared by the web API and the chat assistant."""
 from __future__ import annotations
 
+import json
 import statistics
 import threading
 
@@ -188,13 +189,20 @@ def set_towns(enable: list[str] = (), disable: list[str] = (), add: list[dict] =
     for entry in add or []:
         name = str(entry.get("name") or "").strip()
         zip_code = str(entry.get("zip") or "").strip()
-        if name.lower() in by_name:
-            by_name[name.lower()]["enabled"] = True
-            continue
-        if not (zip_code.isdigit() and len(zip_code) == 5):
+        if not (zip_code.isdigit() and len(zip_code) == 5) and name.lower() not in by_name:
             problems.append(f"{name or 'new town'}: a 5-digit ZIP code is needed to add a town")
             continue
-        found = lookup_zip(zip_code) or {}
+        found = (lookup_zip(zip_code) or {}) if zip_code else {}
+        wanted_state = str(entry.get("state") or found.get("state") or "").upper()
+        if name.lower() in by_name:
+            existing = by_name[name.lower()]
+            if wanted_state and existing.get("state", "MA") != wanted_state:
+                # Towns are known by name; two with one name would be mixed up everywhere.
+                problems.append(f"{name}: already on the list as {existing['name']}, {existing.get('state', 'MA')}; "
+                                f"two towns with the same name in different states are not supported")
+                continue
+            existing["enabled"] = True
+            continue
         town = {"name": name or found.get("name") or zip_code,
                 "state": str(entry.get("state") or found.get("state") or "MA").upper(),
                 "zip": zip_code, "lat": found.get("lat"), "lng": found.get("lng"), "enabled": True}
@@ -232,9 +240,11 @@ def update_schedule(patch: dict) -> dict:
 
 
 def add_watch(url: str, label: str = "", render: bool = False) -> dict:
+    from . import discovery
     url = (url or "").strip()
-    if not url.startswith(("http://", "https://")):
-        raise ValueError("the address must start with http:// or https://")
+    problem = discovery.why_not(url)  # built-in sources, email-only sites, or already watched
+    if problem:
+        raise ValueError(problem)
     with db.connect() as conn:
         conn.execute("INSERT OR IGNORE INTO watch_urls (url, label, render) VALUES (?, ?, ?)",
                      (url, label.strip(), int(bool(render))))
@@ -301,3 +311,72 @@ def overview() -> dict:
         "next_quick": (lambda q: q.isoformat(timespec="seconds") if q else None)(hunt.next_quick_time(settings)),
         "ai": ai.status(settings),
     }
+
+
+# ---------- how much each source actually brings ----------
+
+SOURCE_LABELS = {"craigslist": "Craigslist", "rentcom": "Rent.com", "rentcast": "RentCast", "mail": "Email alerts"}
+
+
+def source_quality() -> list[dict]:
+    """Per source, and per watched page: what it lists now and how much of that is its own.
+
+    parsed      active listings it supplied
+    unique      of those, homes no other source (or other watched page) also lists
+    matches     active listings that fit the criteria; unique_matches likewise
+    verified / unverified   whether the last hunt could check where they came from
+    problem     why its last read failed or was blocked, if it did
+    last_success            when it was last read completely
+    """
+    settings = db.get_settings()
+    with db.connect() as conn:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, source, scope, dup_of, is_match, unverified FROM listings WHERE active=1")]
+        watches = [dict(r) for r in conn.execute("SELECT * FROM watch_urls ORDER BY id")]
+        runs = [dict(r) for r in conn.execute(
+            "SELECT finished_at, summary FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 200")]
+
+    def origin(row: dict) -> str:
+        return f"watch:{row['scope']}" if row["source"] == "watch" and row["scope"] else row["source"]
+
+    groups: dict[int, set[str]] = {}
+    for row in rows:
+        groups.setdefault(row["dup_of"] or row["id"], set()).add(origin(row))
+
+    stats: dict[str, dict] = {}
+    for row in rows:
+        entry = stats.setdefault(origin(row), {"parsed": 0, "unique": 0, "matches": 0, "unique_matches": 0,
+                                               "verified": 0, "unverified": 0})
+        alone = groups[row["dup_of"] or row["id"]] == {origin(row)}
+        entry["parsed"] += 1
+        entry["unique"] += alone
+        entry["matches"] += bool(row["is_match"])
+        entry["unique_matches"] += bool(row["is_match"]) and alone
+        entry["unverified" if row["unverified"] else "verified"] += 1
+
+    last_ok: dict[str, str] = {}
+    last_problem: dict[str, str] = {}
+    for run in runs:  # newest first
+        for name, info in (json.loads(run["summary"] or "{}").get("sources") or {}).items():
+            if "error" in info:
+                last_problem.setdefault(name, info["error"])
+            elif name != "watch":
+                last_ok.setdefault(name, run["finished_at"])
+                last_problem.setdefault(name, "")
+
+    empty = {"parsed": 0, "unique": 0, "matches": 0, "unique_matches": 0, "verified": 0, "unverified": 0}
+    out = []
+    for name, label in SOURCE_LABELS.items():
+        enabled = bool(settings["sources"].get(name, {}).get("enabled"))
+        if not enabled and name not in stats:
+            continue
+        out.append({"key": name, "label": label, "enabled": enabled, **empty, **stats.get(name, {}),
+                    "problem": last_problem.get(name) or "", "last_success": last_ok.get(name)})
+    for watch in watches:
+        key = f"watch:w{watch['id']}"
+        bad = watch["state"] not in (None, "ok", "empty")
+        out.append({"key": key, "label": watch["label"] or watch["url"], "url": watch["url"],
+                    "enabled": bool(watch["enabled"]), **empty, **stats.get(key, {}),
+                    "problem": watch["last_status"] if bad else "", "state": watch["state"],
+                    "last_success": watch["last_success"]})
+    return out

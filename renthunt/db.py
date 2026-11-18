@@ -62,6 +62,17 @@ CREATE TABLE IF NOT EXISTS watch_urls (
     enabled INTEGER NOT NULL DEFAULT 1,
     last_hash TEXT, last_checked TEXT, last_status TEXT
 );
+-- Vacancy pages proposed for watching. Nothing here is read on a schedule until approved.
+CREATE TABLE IF NOT EXISTS watch_candidates (
+    id INTEGER PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT '',    -- who proposed it: "you", "issue #1", "found on <site>"
+    note TEXT NOT NULL DEFAULT '',
+    render INTEGER NOT NULL DEFAULT 0,  -- test it in the headless browser
+    decision TEXT NOT NULL DEFAULT 'pending',  -- pending, approved, dismissed
+    state TEXT, status TEXT, method TEXT,      -- the last test read (see sources/ai_sources.py)
+    in_towns INTEGER, elsewhere INTEGER, tested_at TEXT
+);
 CREATE TABLE IF NOT EXISTS chat_messages (
     id INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL, role TEXT NOT NULL,

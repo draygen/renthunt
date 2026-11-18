@@ -264,7 +264,10 @@ function flagBadges(l) {
   else if (l.avail === "soon") out.push(h("span", { class: "badge", title: l.available || "" }, `Available ${l.available || "soon"}`));
   if (l.cats_ok === "yes") out.push(h("span", { class: "badge cats" }, "🐾 Cats OK"));
   else if (l.cats_ok === "one") out.push(h("span", { class: "badge warn", title: "The listing mentions a one-cat or one-pet limit" }, "🐾 One-cat limit?"));
+  else if (l.cats_ok === "unknown" && l.flags.includes("pet policy unknown")) out.push(h("span", { class: "badge warn pets-unknown",
+    title: "The listing does not say whether cats are allowed. Ask before applying." }, "🐾 Cats? Not stated"));
   for (const flag of l.flags) {
+    if (flag === "pet policy unknown") continue;  // shown as its own badge above
     const kind = flag.startsWith("possible scam") ? "bad" : flag.startsWith("price drop") ? "good" : "warn";
     out.push(h("span", { class: "badge " + kind, title: flag }, flag.split(":")[0]));
   }
@@ -467,6 +470,8 @@ async function openDetail(id) {
             ? h("p", {}, h("strong", {}, `Match score ${l.score}/100. `), l.reasons.join(" · "))
             : h("p", { class: "muted" }, h("strong", {}, "Not a match: "), l.reasons.join(" · ")),
           l.flags.length ? h("p", { class: "muted" }, l.flags.join(" · ")) : null,
+          l.is_match && l.cats_ok === "unknown" ? h("p", { class: "hint trouble" },
+            "🐾 This listing doesn't say whether cats are allowed. Ask the landlord before applying.") : null,
           moneyPanel(l),
           l.active && l.unverified ? h("p", { class: "muted" }, "Availability unverified: the last hunt could not check the search or page this listing came from. It is kept as it was last seen " + ago(l.last_seen) + ".") : null,
           (l.also_listed || []).length ? [h("h3", {}, "Also listed"), h("div", { class: "badges" }, l.also_listed.map((c) =>
@@ -728,8 +733,9 @@ const csv = (list) => (list || []).join(", ");
 const uncsv = (text) => text.split(",").map((s) => s.trim()).filter(Boolean);
 
 async function openSettings() {
-  let data, runs;
-  try { [data, runs] = await Promise.all([api("/api/settings"), api("/api/runs")]); }
+  let data, runs, quality, cands;
+  try { [data, runs, quality, cands] = await Promise.all([api("/api/settings"), api("/api/runs"),
+    api("/api/source-quality"), api("/api/candidates")]); }
   catch (err) { toast(err.message); return; }
   const s = data.settings;
   const dlg = $("#settings");
@@ -791,6 +797,32 @@ async function openSettings() {
   const newWatch = { url: h("input", { placeholder: "https://… page that lists vacancies", size: 40 }), label: h("input", { placeholder: "Label (optional)" }),
     render: check(false) };
   const rc = data.rentcast, ml = data.mail;
+
+  const candidateList = h("div", {});
+  const newCand = { url: h("input", { placeholder: "A property manager's site or vacancy page", size: 40 }) };
+  const drawCands = (list) => candidateList.replaceChildren(...list.filter((c) => c.decision === "pending").map((c) => {
+    const [kind, stateName] = WATCH_STATES[c.state] || ["", "Not tested"];
+    const useBrowser = h("input", { type: "checkbox", checked: !!c.render });
+    const act = (path, label) => h("button", { class: path === "approve" ? "primary" : "link", onclick: async (e) => {
+      const button = e.target; button.disabled = true;
+      if (path === "test") button.textContent = "Testing…";
+      try {
+        const out = await api(`/api/candidates/${c.id}/${path}`, { method: "POST", body: path === "test" ? { render: useBrowser.checked } : {} });
+        if (path === "approve") { drawWatches(out.watches); drawCands(out.candidates); toast("Watching it from the next hunt"); }
+        else drawCands(path === "test" ? await api("/api/candidates") : out);
+      } catch (err) { toast(err.message); button.disabled = false; if (path === "test") button.textContent = label; }
+    } }, label);
+    return h("div", { class: "row watch" },
+      h("span", { class: "badge " + kind }, stateName),
+      h("span", { class: "grow" }, c.label ? `${c.label}: ` : "", h("a", { href: c.url, target: "_blank", rel: "noopener" }, c.url),
+        h("div", { class: "hint" }, [c.origin && `from ${c.origin}`, c.note, c.status,
+          c.tested_at ? `${c.in_towns} in your towns, ${c.elsewhere} elsewhere · tested ${ago(c.tested_at)}` : ""].filter(Boolean).join(" · "))),
+      h("label", { title: "Test it in the headless browser" }, useBrowser, "Browser"),
+      act("test", c.tested_at ? "Test again" : "Test"),
+      c.state === "ok" || c.state === "empty" ? act("approve", "Watch") : null,
+      act("dismiss", "Dismiss"));
+  }));
+  drawCands(cands);
 
   const newPlace = { name: h("input", { placeholder: "Name, e.g. Mom" }), where: h("input", { placeholder: "Town or address", size: 28 }) };
   const collect = () => {
@@ -895,6 +927,31 @@ async function openSettings() {
           newWatch.url.value = newWatch.label.value = ""; newWatch.render.checked = false;
         } catch (err) { toast(err.message); }
       } }, "Watch page")),
+      h("h3", {}, "What each source brings"),
+      h("p", { class: "hint" }, "Unique = homes no other source lists. A source with many listings but few unique ones mostly repeats the others."),
+      h("div", { class: "table-wrap" }, h("table", { class: "quality" },
+        h("tr", {}, ["Source", "Listed", "Unique", "Matches", "Unique matches", "Unverified", "Last good read"].map((t) => h("th", {}, t))),
+        quality.map((q) => h("tr", { class: q.enabled ? "" : "muted" },
+          h("td", {}, q.label, q.problem ? h("div", { class: "hint trouble" }, q.problem) : null),
+          h("td", {}, q.parsed), h("td", {}, h("strong", {}, q.unique)), h("td", {}, q.matches),
+          h("td", {}, h("strong", {}, q.unique_matches)), h("td", {}, q.unverified || ""),
+          h("td", {}, q.last_success ? ago(q.last_success) : "never"))))),
+
+      h("h3", {}, "Pages to consider watching"),
+      h("p", { class: "hint" }, "Test a page to see what a hunt would read from it (robots.txt is checked first). Nothing is read on a schedule until you press Watch."),
+      candidateList,
+      h("div", { class: "row" }, newCand.url, h("button", { onclick: async () => {
+        try { await api("/api/candidates", { method: "POST", body: { url: newCand.url.value } }); newCand.url.value = ""; drawCands(await api("/api/candidates")); }
+        catch (err) { toast(err.message); }
+      } }, "Add page"), h("button", { title: "Read this one page and propose the vacancy-list links on it", onclick: async (e) => {
+        e.target.disabled = true; e.target.textContent = "Looking…";
+        try {
+          const found = await api("/api/candidates/discover", { method: "POST", body: { url: newCand.url.value } });
+          toast(found.length ? `Found ${found.length} page${found.length === 1 ? "" : "s"} to consider` : "No vacancy-list links found on that page");
+          drawCands(await api("/api/candidates"));
+        } catch (err) { toast(err.message); }
+        e.target.disabled = false; e.target.textContent = "Find vacancy pages on this site";
+      } }, "Find vacancy pages on this site")),
       data.browser === false ? h("p", { class: "hint" }, "“Use browser” needs the optional browser (Playwright), which is not installed here. The README has the two commands.") : null,
 
       h("h3", {}, "People and places to be near"),
