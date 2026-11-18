@@ -1,0 +1,7 @@
+tunnel: 3b561a01-da4d-427c-99b4-f5d7faad1768
+credentials-file: /home/draygen/.cloudflared/3b561a01-da4d-427c-99b4-f5d7faad1768.json
+
+ingress:
+  - hostname: renthunt.drayhub.org
+    service: http://127.0.0.1:8642
+  - service: http_status:404

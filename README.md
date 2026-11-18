@@ -34,6 +34,10 @@ tracking need the admin password. The password is generated on first run in
 
 A quick tunnel gets a new random `trycloudflare.com` address each time it starts.
 
+The permanent public address is **https://renthunt.drayhub.org**, a named Cloudflare tunnel
+(`ops/renthunt-cloudflared.yml`) kept running by the `renthunt-cloudflared` systemd user
+service. Stop it with `systemctl --user disable --now renthunt-cloudflared`.
+
 ## What it does
 
 - **Sources.** Craigslist (one small-radius search per town, then the full post for new
