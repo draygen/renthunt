@@ -68,6 +68,10 @@ DEFAULT_SETTINGS: dict = {
         "exclude": ["roommate", "room for rent", "private room", "shared room", "sublet", "55+", "senior living"],
         "max_age_days": 30,  # ignore posts older than this (when a post date is known)
         "notes": "",  # free-text preferences, shown to the chat assistant
+        # Where you live now: {"address", "label", "lat", "lng"}. When set, listings closer to it
+        # score higher (instead of by town order) and show how far they are.
+        "home": {},
+        "max_miles": 0,  # drop listings farther than this from home; 0 = any distance
     },
     "sources": {
         "craigslist": {"enabled": True, "radius_miles": 4, "detail_fetch_limit": 25},

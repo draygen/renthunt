@@ -77,6 +77,20 @@ A quick tunnel gets a new random `trycloudflare.com` address each time it starts
 - **Quick checks.** Between full hunts, Craigslist, your watched pages and email alerts are
   re-read every 30 minutes (Settings → Schedule; 0 switches it off), so a new post is seen
   within minutes. Rent.com and RentCast are only read on full hunts. Quiet hours apply to both.
+- **Home base.** Set where you live now (Settings → What you're looking for → "Where I live
+  now"). Listings are then scored by distance from it instead of by town order, show a Home
+  badge and ring on the map, and can be sorted "Closest to home". "Stay within N miles" drops
+  anything farther (0 = any distance). Visitors never see distances from home.
+- **Real cost with pets.** Stated pet rent is added to the rent (per cat when the listing says
+  so) and checked against your budget; "Cheapest with pet rent" sorts by it. Each listing's
+  detail view shows the monthly total and the most you can be asked for up front.
+- **Massachusetts fee checks.** A landlord may ask only for first month, last month, a security
+  deposit of at most one month, and a lock fee before move-in. Listings that mention a pet
+  deposit or fee, an application or other up-front fee, or a broker fee for the tenant (the
+  landlord's broker has been the landlord's to pay since August 2025) are flagged.
+- **Move plan.** A checklist for moving out and in (notice, deposit and its interest, cat
+  records, condition statement, utilities, RMV), with a move-out date that works out when
+  notice is due.
 - **Assistant.** Ask "what's new since yesterday?", say "I need two bedrooms under $2,100
   that take cats", or ask for a draft inquiry message. It can change your criteria, towns and
   schedule, mark listings, start a hunt, and add watched pages.

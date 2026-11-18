@@ -76,6 +76,11 @@ def criteria_brief(settings: dict) -> str:
     for key, label in (("must_have", "Must have"), ("nice_to_have", "Nice to have"), ("exclude", "Excluded words")):
         if c.get(key):
             lines.append(f"{label}: {', '.join(c[key])}")
+    home = c.get("home") or {}
+    if home.get("lat") is not None:
+        limit = f"; nothing farther than {c['max_miles']:g} miles" if c.get("max_miles") else ""
+        lines.append(f"Lives now at {home.get('address') or home.get('label')}; wants to stay local, "
+                     f"closer to home scores higher{limit}")
     if c.get("notes"):
         lines.append(f"Other preferences: {c['notes']}")
     return "\n".join(lines)

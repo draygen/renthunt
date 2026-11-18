@@ -10,8 +10,13 @@ from . import ai, db, hunt
 from .sources.base import miles as _miles
 
 def resolve_place(near: str) -> dict | None:
-    """A saved person/place by name, otherwise a street, address or landmark."""
-    for place in db.get_settings()["places"]:
+    """Home, a saved person/place by name, otherwise a street, address or landmark."""
+    settings = db.get_settings()
+    home = settings["criteria"].get("home") or {}
+    words = near.lower().split()
+    if home.get("lat") is not None and ("home" in words or near.lower().strip() in ("my place", "where i live")):
+        return {"lat": home["lat"], "lng": home["lng"], "label": "Home", "saved": True}
+    for place in settings["places"]:
         if place["name"].lower() in near.lower():
             return {"lat": place["lat"], "lng": place["lng"], "label": place["name"], "saved": True}
     return geocode(near)
@@ -44,7 +49,7 @@ def search(*, near: str | None = None, radius_miles: float | None = None, sort: 
 CRITERIA_TYPES = {
     "min_price": int, "max_price": int, "min_beds": float, "max_beds": float, "min_baths": float,
     "cats": bool, "dogs": bool, "must_have": list, "nice_to_have": list, "exclude": list,
-    "max_age_days": int, "notes": str, "cat_count": int, "move_in": str,
+    "max_age_days": int, "notes": str, "cat_count": int, "move_in": str, "max_miles": float,
 }
 
 
@@ -151,6 +156,22 @@ def add_place(name: str, where: str) -> dict:
     settings["places"] = [*places, place]
     db.save_settings(settings)
     return place
+
+
+def set_home(where: str) -> dict:
+    """Set (or with an empty string, clear) the home that listings are measured from."""
+    where = (where or "").strip()
+    settings = db.get_settings()
+    if not where:
+        settings["criteria"]["home"] = {}
+    else:
+        spot = geocode(where)
+        if not spot:
+            raise ValueError(f"could not find '{where}' on the map; include the town, e.g. '12 Main St, Lowell'")
+        settings["criteria"]["home"] = {"address": where, **spot}
+    db.save_settings(settings)
+    hunt.rescore_all()
+    return settings["criteria"]["home"]
 
 
 def remove_place(name: str) -> None:
@@ -266,10 +287,13 @@ def overview() -> dict:
     settings = db.get_settings()
     last = hunt.last_run()
     due = hunt.next_run_time(settings)
+    home = settings["criteria"].get("home") or {}
     return {
         "counts": db.counts(),
         "towns": [t["name"] for t in settings["towns"] if t.get("enabled")],
-        "places": settings["places"],
+        "places": ([{"name": "Home", "label": home.get("label") or home.get("address"), "lat": home["lat"],
+                     "lng": home["lng"], "home": True}] if home.get("lat") is not None else []) + settings["places"],
+        "max_rent": settings["criteria"].get("max_price"),
         "running": hunt.is_running(),
         "step": hunt.progress["step"],
         "last_run": last and {k: last[k] for k in ("id", "started_at", "finished_at", "status", "trigger", "summary")},

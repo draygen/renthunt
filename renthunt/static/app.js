@@ -107,6 +107,7 @@ async function loadOverview() {
   renderTabs();
   renderTowns(o.towns || []);
   renderPlaces(o.places || []);
+  state.maxRent = o.max_rent;
   const status = $("#status");
   status.classList.toggle("running", o.running);
   $("#btn-hunt").disabled = o.running;
@@ -292,6 +293,7 @@ function renderCard(l) {
     h("div", { class: "body" },
       h("div", { class: "top" },
         h("span", { class: "price" }, (range ? "from " : "") + money(price)),
+        l.pet_rent ? h("span", { class: "was pet", title: "Monthly pet rent the listing states, for all your cats" }, `+${money(l.pet_rent)} pets`) : null,
         l.price_prev && l.price_prev > l.price ? h("span", { class: "was" }, money(l.price_prev)) : null),
       h("div", { class: "facts" }, [bedsText(l), l.baths ? `${l.baths} ba` : "", l.sqft ? `${l.sqft} sq ft` : "",
         l.town || ""].filter(Boolean).join(" · "),
@@ -329,6 +331,7 @@ function milesTo(l, place) {
   return 3958.8 * 2 * Math.asin(Math.sqrt(a));
 }
 const PLACE_COLOR = "#7c3aed";
+const HOME_COLOR = "#0e7490";
 const nearness = (d) => (d <= 2 ? "close" : d <= 5 ? "mid" : "far");
 
 /** One pill per saved place: a dot coloured by distance, the name, the miles, and a small gauge. */
@@ -337,7 +340,7 @@ function placeBadges(l) {
     const d = milesTo(l, place);
     if (d === null) return null;
     const fill = Math.max(8, Math.round(100 * (1 - Math.min(d, 10) / 10)));
-    return h("span", { class: "badge prox " + nearness(d), title: `${d.toFixed(1)} miles from ${place.name} (${place.label})` },
+    return h("span", { class: "badge prox " + nearness(d) + (place.home ? " home" : ""), title: `${d.toFixed(1)} miles from ${place.name} (${place.label})` },
       h("span", { class: "dot" }), `${place.name} ${d < 10 ? d.toFixed(1) : Math.round(d)} mi`,
       h("span", { class: "gauge" }, h("span", { style: `width:${fill}%` })));
   });
@@ -347,12 +350,14 @@ function renderPlaces(places) {
   const changed = JSON.stringify(places) !== JSON.stringify(state.places);
   state.places = places;
   const select = $("#f-sort");
-  const wanted = places.map((p) => "near:" + p.name);
+  $("#sort-home").hidden = !places.some((p) => p.home);
+  const others = places.filter((p) => !p.home);
+  const wanted = others.map((p) => "near:" + p.name);
   const have = [...select.options].filter((o) => o.value.startsWith("near:")).map((o) => o.value);
   if (wanted.join("|") !== have.join("|")) {
     const current = select.value;
     for (const option of [...select.options]) if (option.value.startsWith("near:")) option.remove();
-    for (const p of places) select.append(h("option", { value: "near:" + p.name }, `Closest to ${p.name}`));
+    for (const p of others) select.append(h("option", { value: "near:" + p.name }, `Closest to ${p.name}`));
     select.value = [...select.options].some((o) => o.value === current) ? current : "score";
   }
   $("#near-list").replaceChildren(...places.map((p) => h("option", { value: p.name })));
@@ -398,13 +403,14 @@ function renderMap() {
       .bindTooltip(center.label, { permanent: true, direction: "bottom", className: "home" }).addTo(markerLayer);
     points.push([center.lat, center.lng]);
   }
-  for (const place of state.places) {  // each saved person/place, with 2- and 5-mile rings
+  for (const place of state.places) {  // home and each saved person/place, with 2- and 5-mile rings
+    const color = place.home ? HOME_COLOR : PLACE_COLOR;
     for (const [ringMiles, opacity] of [[2, 0.10], [5, 0.05]]) {
-      L.circle([place.lat, place.lng], { radius: ringMiles * 1609.34, color: PLACE_COLOR, weight: 1, dashArray: "4 4",
-        fillColor: PLACE_COLOR, fillOpacity: opacity, interactive: false }).addTo(markerLayer);
+      L.circle([place.lat, place.lng], { radius: ringMiles * 1609.34, color, weight: 1, dashArray: "4 4",
+        fillColor: color, fillOpacity: opacity, interactive: false }).addTo(markerLayer);
     }
-    L.circleMarker([place.lat, place.lng], { radius: 9, color: "#fff", fillColor: PLACE_COLOR, fillOpacity: 1, weight: 3 })
-      .bindTooltip(place.name, { permanent: true, direction: "bottom", className: "place" })
+    L.circleMarker([place.lat, place.lng], { radius: 9, color: "#fff", fillColor: color, fillOpacity: 1, weight: 3 })
+      .bindTooltip(place.home ? "🏠 Home now" : place.name, { permanent: true, direction: "bottom", className: "place" })
       .bindPopup(`${place.name} · ${place.label}. Rings mark 2 and 5 miles.`).addTo(markerLayer);
   }
   for (const l of state.listings) {
@@ -461,6 +467,7 @@ async function openDetail(id) {
             ? h("p", {}, h("strong", {}, `Match score ${l.score}/100. `), l.reasons.join(" · "))
             : h("p", { class: "muted" }, h("strong", {}, "Not a match: "), l.reasons.join(" · ")),
           l.flags.length ? h("p", { class: "muted" }, l.flags.join(" · ")) : null,
+          moneyPanel(l),
           l.active && l.unverified ? h("p", { class: "muted" }, "Availability unverified: the last hunt could not check the search or page this listing came from. It is kept as it was last seen " + ago(l.last_seen) + ".") : null,
           (l.also_listed || []).length ? [h("h3", {}, "Also listed"), h("div", { class: "badges" }, l.also_listed.map((c) =>
             h("a", { href: c.url, target: "_blank", rel: "noopener", class: "badge" + (c.active ? "" : " bad"), title: c.title },
@@ -493,9 +500,93 @@ async function openDetail(id) {
   dlg.scrollTop = 0;
 }
 
+/** What this place really costs: monthly with pet rent, and the cash needed to get the keys (MA rules). */
+function moneyPanel(l) {
+  const rent = l.match_price ?? l.price;
+  if (!rent) return null;
+  const monthly = rent + (l.pet_rent || 0);
+  const over = state.maxRent && monthly > state.maxRent;
+  const feeFlags = l.flags.filter((f) => f.includes("in MA") || f.includes("MA tenants"));
+  return h("div", { class: "money" },
+    h("h3", {}, "What it costs"),
+    h("table", {},
+      h("tr", {}, h("td", {}, "Rent"), h("td", {}, money(rent) + "/mo")),
+      l.pet_rent ? h("tr", {}, h("td", {}, "Pet rent (stated)"), h("td", {}, money(l.pet_rent) + "/mo")) : null,
+      h("tr", { class: over ? "over" : "" }, h("td", {}, h("strong", {}, "Monthly, all in")),
+        h("td", {}, h("strong", {}, money(monthly) + "/mo"), state.maxRent ? ` · ${over ? "over" : "within"} your ${money(state.maxRent)}` : "")),
+      h("tr", {}, h("td", {}, "Cash to move in, at most"), h("td", {}, money(rent * 3) + " ",
+        h("span", { class: "muted" }, "(first + last + security; plus a lock fee)")))),
+    h("p", { class: "hint" }, "In Massachusetts that is all a landlord may ask for before you move in. The security deposit can't be more than one month's rent, " +
+      "goes in a separate bank account, and earns you interest every year. Pet deposits, application fees and (since Aug 2025) the landlord's broker fee are not yours to pay; monthly pet rent is allowed."),
+    feeFlags.length ? h("p", { class: "hint trouble" }, "This listing: " + feeFlags.map((f) => f.split(":")[0]).join("; ") + ". Ask about it before paying anything.") : null);
+}
+
+// ---------- move plan ----------
+const MOVE_STEPS = [
+  ["Before you go", [
+    ["notice", "Give written notice to your landlord", "On a month-to-month (tenancy at will): at least one full rental period, usually 30 days, ending on a rent day. On a lease, check its end date and notice clause. Keep a copy and send it in a way you can prove."],
+    ["deposit-interest", "Check you got interest on your security deposit", "MA landlords owe interest on a security deposit and on last month's rent every year. After 10 years, ask for a statement if you never received it."],
+    ["photos-out", "Photograph and video every room when it's empty", "Before you hand in the keys, with the date showing. It's your proof if deductions come up."],
+    ["deposit-back", "Get your deposit back", "Within 30 days of moving out, with interest, minus only damage listed in a sworn, itemized statement. Give your landlord your new address in writing."],
+  ]],
+  ["Finding the place", [
+    ["cat-docs", "Put together a cat file", "Vet records, rabies certificates and a photo of each cat in one PDF, plus a note from your current landlord that the cats were no trouble. It answers the first question landlords ask."],
+    ["apply-docs", "Have application papers ready", "ID, recent pay stubs or proof of income, and a reference from your landlord of 10 years. Have them ready before tours so you can apply the same day."],
+    ["fees", "Pay only what MA allows", "First month, last month, security deposit (one month at most) and a lock fee. Get a receipt for the deposit, and within 30 days the bank and account number it's held in."],
+    ["condition", "Fill in the condition statement at the new place", "The landlord must give you one within 10 days of the lease start. Note every defect and send it back within 15 days."],
+  ]],
+  ["Moving day and after", [
+    ["movers", "Book a truck or movers", "Two to three weeks ahead. The 1st and the last days of the month book up first."],
+    ["cat-room", "Set up a quiet room for the cats", "Carriers, litter, food and water in one closed room at the new place before anything else comes in."],
+    ["utilities", "Move the utilities", "Electric and gas off at the old address on move-out day and on at the new one, and book the internet install early."],
+    ["insurance", "Get renter's insurance", "Many landlords ask for it. Check that it covers liability for pets."],
+    ["usps", "Forward your mail", "USPS change of address at usps.com/move."],
+    ["rmv", "Update your license and registration", "Massachusetts requires the RMV to have your new address within 30 days of moving."],
+    ["accounts", "Update everything else", "Bank, employer, doctors, the vet, voter registration, subscriptions."],
+  ]],
+];
+
+async function openMovePlan() {
+  let plan;
+  try { plan = await api("/api/move-plan"); } catch (err) { toast(err.message); return; }
+  const done = new Set(plan.done);
+  const dlg = $("#move");
+  const save = async () => {
+    try { await api("/api/move-plan", { method: "PUT", body: { done: [...done], move_by: moveBy.value } }); }
+    catch (err) { toast(err.message); }
+  };
+  const total = MOVE_STEPS.reduce((n, [, steps]) => n + steps.length, 0);
+  const progress = h("span", { class: "muted" });
+  const count = () => { progress.textContent = `${done.size} of ${total} done`; };
+  const moveBy = h("input", { type: "date", value: plan.move_by || "", onchange: () => { save(); countdown(); } });
+  const left = h("span", { class: "muted" });
+  const countdown = () => {
+    if (!moveBy.value) { left.textContent = ""; return; }
+    const days = Math.ceil((new Date(moveBy.value + "T00:00") - new Date()) / 864e5);
+    const notice = new Date(new Date(moveBy.value + "T00:00").getTime() - 30 * 864e5);
+    left.textContent = (days >= 0 ? `${days} day${days === 1 ? "" : "s"} to go. ` : "That date has passed. ") +
+      `For 30 days' notice, tell your landlord by ${notice.toLocaleDateString()}.`;
+  };
+  dlg.replaceChildren(
+    h("div", { class: "dlg-head" }, h("h2", {}, "Move plan"), progress, h("button", { onclick: () => dlg.close() }, "Close")),
+    h("div", { class: "dlg-body set" },
+      h("div", { class: "row" }, h("label", { class: "field" }, "Out of the old place by", moveBy), left),
+      MOVE_STEPS.map(([heading, steps]) => [h("h3", {}, heading), steps.map(([id, title, help]) =>
+        h("label", { class: "step" + (done.has(id) ? " done" : "") },
+          h("input", { type: "checkbox", checked: done.has(id), onchange: (e) => {
+            e.target.checked ? done.add(id) : done.delete(id);
+            e.target.closest(".step").classList.toggle("done", e.target.checked);
+            count(); save();
+          } }),
+          h("span", {}, h("strong", {}, title), h("span", { class: "hint" }, help))))]),
+      h("p", { class: "hint" }, "General guidance on Massachusetts tenant rules, not legal advice. Mass Legal Help (masslegalhelp.org) has the details.")));
+  count(); countdown();
+  dlg.showModal();
+}
+
 // ---------- chat ----------
-const SUGGESTIONS = ["What can I move into right now with my 2 cats?", "What's new since yesterday?",
-  "Anything available now near Jared?", "Draft a message to the landlord of the best match"];
+const SUGGESTIONS = ["What's closest to home that takes my 2 cats?", "What can I move into right now with my 2 cats?",
+  "What's new since yesterday?", "Anything available now near Jared?", "Draft a message to the landlord of the best match"];
 
 function richText(text) {
   const frag = document.createDocumentFragment();
@@ -656,6 +747,8 @@ async function openSettings() {
     cats: num(c.cats ? (c.cat_count || 1) : 0, { min: 0, max: 6 }), dogs: check(c.dogs),
     moveIn: h("select", {}, h("option", { value: "any", selected: c.move_in !== "asap" }, "No rush"),
       h("option", { value: "asap", selected: c.move_in === "asap" }, "As soon as possible")),
+    home: h("input", { class: "wide", value: c.home?.address || "", placeholder: "Your current address, e.g. 12 Main St, Lowell" }),
+    maxMiles: num(c.max_miles || 0, { min: 0, max: 50, step: 1 }),
     must: h("input", { class: "wide", value: csv(c.must_have), placeholder: "e.g. parking, first floor" }),
     nice: h("input", { class: "wide", value: csv(c.nice_to_have) }),
     exclude: h("input", { class: "wide", value: csv(c.exclude) }),
@@ -706,7 +799,7 @@ async function openSettings() {
       min_price: +f.minPrice.value || 0, max_price: +f.maxPrice.value || 0,
       min_beds: +f.minBeds.value || 0, max_beds: +f.maxBeds.value || 0, min_baths: +f.minBaths.value || 0,
       max_age_days: +f.maxAge.value || 30, cats: +f.cats.value > 0, cat_count: Math.max(1, +f.cats.value || 1),
-      dogs: f.dogs.checked, move_in: f.moveIn.value,
+      dogs: f.dogs.checked, move_in: f.moveIn.value, max_miles: Math.max(0, +f.maxMiles.value || 0),
       must_have: uncsv(f.must.value), nice_to_have: uncsv(f.nice.value), exclude: uncsv(f.exclude.value),
       notes: f.notes.value.trim(),
     });
@@ -741,7 +834,7 @@ async function openSettings() {
     h("div", { class: "dlg-head" }, h("h2", {}, "Settings"), h("button", { onclick: () => dlg.close() }, "Close")),
     h("div", { class: "dlg-body set" },
       h("h3", {}, "Towns"),
-      h("p", { class: "hint" }, "Towns earlier in the list score slightly higher."),
+      h("p", { class: "hint" }, c.home?.lat != null ? "Listings are scored by distance from home, so town order doesn't matter." : "Towns earlier in the list score slightly higher."),
       h("div", { class: "towns" }, townBoxes.map(({ town, box }) => h("label", {}, box, town.name))),
       h("div", { class: "row" }, newTown.name, newTown.zip, h("button", { onclick: async () => {
         try {
@@ -758,6 +851,19 @@ async function openSettings() {
         field("Ignore posts older than (days)", f.maxAge)),
       h("div", { class: "row" }, field("I need to move", f.moveIn), field("Cats coming with me (0 = none)", f.cats),
         h("label", {}, f.dogs, "Must allow dogs")),
+      h("div", { class: "row" }, field("Where I live now", f.home, "wide-field"), field("Stay within (miles, 0 = any)", f.maxMiles),
+        h("button", { onclick: async () => {
+          try {
+            collect();
+            await api("/api/settings", { method: "PUT", body: s });
+            const { home } = await api("/api/home", { method: "PUT", body: { where: f.home.value } });
+            toast(home.label ? `Home set: ${home.label}` : "Home cleared");
+            openSettings(); loadOverview(); loadListings();
+          } catch (err) { toast(err.message); }
+        } }, "Set home")),
+      h("p", { class: "hint" }, c.home?.label
+        ? `Measuring from ${c.home.label}. Closer listings score higher, and each one shows how far it is from home.`
+        : "Set your address and listings closer to it score higher (instead of by town order)."),
       h("div", { class: "row" }, field("Must have (comma separated; listings that don't mention these are dropped)", f.must, "wide-field")),
       h("div", { class: "row" }, field("Nice to have (raises the score)", f.nice, "wide-field")),
       h("div", { class: "row" }, field("Exclude listings that mention", f.exclude, "wide-field")),
@@ -894,6 +1000,7 @@ $("#btn-hunt").onclick = async () => {
 };
 $("#btn-map").onclick = () => setMap(!state.mapOn);
 $("#btn-settings").onclick = openSettings;
+$("#btn-move").onclick = openMovePlan;
 const isMobile = () => window.matchMedia("(max-width: 900px)").matches;
 $("#btn-chat").onclick = () => $("#chat").classList.toggle("hidden");
 $("#chat-close").onclick = () => $("#chat").classList.add("hidden");

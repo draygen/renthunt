@@ -247,3 +247,15 @@ button.toggle[aria-pressed="true"] { background: var(--accent-soft); border-colo
   #filters .smart #f-text { grid-column: auto; }
   #filters .smart button { width: auto; flex: none; }
 }
+
+/* home base, real cost, move plan */
+.was.pet { text-decoration: none; color: var(--warn); font-weight: 600; }
+.badge.prox.home { box-shadow: inset 0 0 0 1px currentColor; }
+.money table { width: auto; }
+.money td { padding: 2px 14px 2px 0; }
+.money tr.over td { color: var(--bad); }
+#move { max-width: 720px; }
+.step { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.step input { margin-top: 3px; flex: none; }
+.step > span { display: flex; flex-direction: column; gap: 2px; }
+.step.done strong { text-decoration: line-through; color: var(--muted); }

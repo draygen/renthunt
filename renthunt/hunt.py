@@ -166,10 +166,11 @@ def rescore_all() -> None:
             info = groups[listing["id"]]
             conn.execute(
                 "UPDATE listings SET is_match=?, match_price=?, score=?, reasons=?, flags=?, "
-                "avail=?, cats_ok=?, fingerprint=?, dup_of=? WHERE id=?",
+                "avail=?, cats_ok=?, home_miles=?, pet_rent=?, fingerprint=?, dup_of=? WHERE id=?",
                 (int(result["is_match"]), result["match_price"], result["score"],
                  json.dumps(result["reasons"]), json.dumps(result["flags"]),
-                 result["avail"], result["cats_ok"], info["key"], info["dup_of"], listing["id"]),
+                 result["avail"], result["cats_ok"], result["home_miles"], result["pet_rent"],
+                 info["key"], info["dup_of"], listing["id"]),
             )
 
 

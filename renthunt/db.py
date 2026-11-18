@@ -103,6 +103,8 @@ MIGRATIONS = (
     ("watch_urls", "last_success", "TEXT"),
     ("watch_urls", "last_count", "INTEGER"),
     ("watch_urls", "method", "TEXT"),
+    ("listings", "home_miles", "REAL"),                      # distance from the home in the criteria
+    ("listings", "pet_rent", "INTEGER"),                     # monthly pet rent for all the cats, if stated
 )
 
 
@@ -198,6 +200,8 @@ SORTS = {
     "newest": "first_seen DESC, score DESC",
     "price_asc": "COALESCE(match_price, price) ASC NULLS LAST",
     "price_desc": "COALESCE(match_price, price) DESC NULLS LAST",
+    "home": "home_miles ASC NULLS LAST, score DESC",
+    "all_in": "COALESCE(match_price, price) + COALESCE(pet_rent, 0) ASC NULLS LAST",
 }
 
 

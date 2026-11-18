@@ -110,7 +110,7 @@ def fetch(settings: dict, fetcher: Fetcher, log: Log) -> SourceResult:
                 if item["source_id"] not in items:
                     kept += 1
                 items.setdefault(item["source_id"], item)
-            log(f"rent.com: {town['name']} page {page}: {len(found)} results, {kept} new in your towns")
+            log(f"rent.com: {town['name']} page {page}: {len(found)} results, {kept} in your towns (not already found nearby)")
             if kept == 0:
                 break
         if scope not in result.failed:

@@ -130,7 +130,9 @@ def logout(response: Response):
 
 def _for_visitor(row: dict) -> dict:
     """Strip the owner's private marks from a listing."""
-    row.update(notes="", favorite=False, hidden=False, status="new" if row["status"] == "new" else "seen")
+    row.update(notes="", favorite=False, hidden=False, status="new" if row["status"] == "new" else "seen",
+               home_miles=None, pet_rent=None,  # distances from home would give away where the owner lives
+               reasons=[r for r in row.get("reasons") or [] if "from home" not in r])
     return row
 
 
@@ -162,6 +164,7 @@ def listings(
         view = "matches"
     if not admin:
         near = None  # street lookups call an outside service; not for anonymous visitors
+        sort = "score" if sort == "home" else sort
     try:
         found = actions.search(
             near=near, radius_miles=radius_miles, sort=sort, limit=limit,
@@ -263,6 +266,27 @@ def add_place(body: dict = Body(...)):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return db.get_settings()["places"]
+
+
+@app.put("/api/home")
+def put_home(body: dict = Body(...)):
+    try:
+        home = actions.set_home(body.get("where", ""))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"home": home, "counts": db.counts()}
+
+
+@app.get("/api/move-plan")
+def get_move_plan():
+    return db.get_state("move_plan", {"done": [], "move_by": ""})
+
+
+@app.put("/api/move-plan")
+def put_move_plan(body: dict = Body(...)):
+    plan = {"done": [str(x)[:40] for x in body.get("done", [])][:100], "move_by": str(body.get("move_by", ""))[:10]}
+    db.set_state("move_plan", plan)
+    return plan
 
 
 @app.delete("/api/places/{name}")

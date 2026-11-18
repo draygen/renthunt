@@ -53,7 +53,11 @@ now, and say plainly when a place's move-in date or pet policy is not stated.
 - Keep answers short and concrete. Ask a question only when you cannot proceed without it.
 
 Saved people and places the user wants to be near: {places}. To find listings near one of \
-them, pass its name as `near` (for example near="Mom").
+them, pass its name as `near` (for example near="Mom"). near="home" means the user's current home.
+- Rents are in Massachusetts: before move-in a landlord may ask only for first month's rent, last \
+month's rent, a security deposit of at most one month, and a lock fee. Pet deposits, application \
+fees and (since August 2025) the landlord's broker fee are not the tenant's to pay; monthly pet \
+rent is allowed. Point these out when a listing mentions them, and count pet rent in the budget.
 
 Today is {today}.
 
@@ -89,7 +93,8 @@ TOOLS = [
             "new_since_hours": {**_num, "description": "Only listings first seen in the last N hours"},
             "available_now": {"type": "boolean", "description": "Only places that can be moved into right away"},
             "cats_ok": {"type": "boolean", "description": "Only places that state cats are allowed"},
-            "sort": {"type": "string", "enum": ["score", "newest", "price_asc", "price_desc"]},
+            "sort": {"type": "string", "enum": ["score", "newest", "price_asc", "price_desc", "home", "all_in"],
+                     "description": "home = closest to the user's current home; all_in = cheapest including pet rent"},
             "limit": {**_num, "description": "Rows to return, default 10, at most 20"},
         }),
     _fn("get_listing", "Full details of one listing: description, amenities, address, contact, notes, price history.",
@@ -118,6 +123,7 @@ TOOLS = [
             "notes": {"type": "string", "description": "Free-text preferences to remember"},
             "cat_count": {**_num, "description": "How many cats the user has"},
             "move_in": {"type": "string", "enum": ["any", "asap"], "description": "asap = must move right away"},
+            "max_miles": {**_num, "description": "Drop listings farther than this many miles from home; 0 = no limit"},
         }),
     _fn("set_towns", "Turn towns on or off for the search, or add a new town by ZIP code.",
         {
@@ -163,6 +169,10 @@ def _compact(listing: dict) -> dict:
         "move_in": listing.get("avail"), "cats": listing.get("cats_ok"),
         "features": (listing["amenities"] or [])[:6],
     }
+    if listing.get("home_miles") is not None:
+        row["miles_from_home"] = listing["home_miles"]
+    if listing.get("pet_rent"):
+        row["pet_rent"] = listing["pet_rent"]
     if listing["favorite"]:
         row["favorite"] = True
     if listing.get("unverified"):

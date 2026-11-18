@@ -18,6 +18,7 @@
   <div class="spacer"></div>
   <button id="btn-hunt" class="primary admin-only">Hunt now</button>
   <button id="btn-map" title="Show matches on a map">Map</button>
+  <button id="btn-move" class="admin-only" title="Checklist for moving out and moving in">Move plan</button>
   <button id="btn-settings" class="admin-only">Settings</button>
   <button id="btn-chat" class="admin-only" title="Show or hide the assistant">Assistant</button>
   <button id="btn-login" hidden>Sign in</button>
@@ -51,6 +52,8 @@
       <select id="f-sort">
         <option value="score">Best match</option><option value="newest">Newest</option>
         <option value="price_asc">Rent: low to high</option><option value="price_desc">Rent: high to low</option>
+        <option value="all_in" class="admin-only">Cheapest with pet rent</option>
+        <option value="home" class="admin-only" id="sort-home" hidden>Closest to home</option>
       </select>
       <button id="f-now" class="toggle" aria-pressed="false">⚡ Available now</button>
       <button id="f-cats" class="toggle" aria-pressed="false">🐾 Cats OK</button>
@@ -80,6 +83,7 @@
 
 <dialog id="detail"></dialog>
 <dialog id="settings"></dialog>
+<dialog id="move"></dialog>
 <dialog id="login"></dialog>
 <div id="toast" hidden></div>
 

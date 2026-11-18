@@ -100,7 +100,7 @@ def fetch(settings: dict, fetcher: Fetcher, log: Log) -> SourceResult:
                 kept += 1
             items.setdefault(item["source_id"], item)
         result.checked.add(scope)
-        log(f"craigslist: {town['name']}: {len(found)} results, {kept} new in your towns")
+        log(f"craigslist: {town['name']}: {len(found)} results, {kept} in your towns (not already found nearby)")
     result.items = list(items.values())
     return result
 
